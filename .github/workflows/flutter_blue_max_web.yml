@@ -2,7 +2,7 @@ name: Publish Flutter Blue Max Web
 on:
   push:
     tags:
-      - 'flutter_blue_max_web-[0-9]+.[0-9]+.[0-9]+'
+      - 'flutter_blue_max_web-v[0-9]+.[0-9]+.[0-9]+'
 jobs:
   publish:
     permissions:
