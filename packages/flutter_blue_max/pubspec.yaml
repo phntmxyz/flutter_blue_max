@@ -10,11 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_blue_max_android: 6.1.0
-  flutter_blue_max_darwin: 6.1.0
-  flutter_blue_max_linux: 6.1.0
-  flutter_blue_max_platform_interface: 6.1.0
-  flutter_blue_max_web: 6.1.0
+  flutter_blue_max_android: ^6.1.0
+  flutter_blue_max_darwin: ^6.1.0
+  flutter_blue_max_linux: ^6.1.0
+  flutter_blue_max_platform_interface: ^6.1.0
+  flutter_blue_max_web: ^6.1.0
 
 dev_dependencies:
   flutter_test:
