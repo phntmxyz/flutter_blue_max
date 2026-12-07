@@ -4,6 +4,25 @@ import "package:bluez/bluez.dart";
 import "package:flutter_blue_max_platform_interface/flutter_blue_max_platform_interface.dart";
 import "package:rxdart/rxdart.dart";
 
+/// The Client Characteristic Configuration Descriptor, which switches the notifications of a characteristic on and off.
+final Guid _cccdUuid = Guid("00002902-0000-1000-8000-00805f9b34fb");
+
+/// The value the Client Characteristic Configuration Descriptor has after BlueZ started or stopped a subscription.
+///
+/// BlueZ writes the descriptor itself: it subscribes to notifications when the characteristic has them ([canNotify])
+/// and to indications otherwise.
+List<int> cccdValueAfterSubscription({required bool enable, required bool canNotify}) {
+  if (!enable) {
+    return [0x00, 0x00];
+  }
+
+  if (canNotify) {
+    return [0x01, 0x00];
+  }
+
+  return [0x02, 0x00];
+}
+
 /// Linux implementation of [FlutterBlueMaxPlatform], built on BlueZ.
 final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
   final _client = BlueZClient();
@@ -804,6 +823,32 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
     } else {
       await characteristic.stopNotify();
     }
+
+    // BlueZ wrote the Client Characteristic Configuration Descriptor on its own and reports no write for it.
+    // The caller waits for that write, so it is reported here once BlueZ is done.
+    _onDescriptorWrittenController.add(
+      BmDescriptorData(
+        remoteId: device.remoteId,
+        serviceUuid: Guid.fromBytes(
+          service.uuid.value,
+        ),
+        characteristicUuid: Guid.fromBytes(
+          characteristic.uuid.value,
+        ),
+        descriptorUuid: _cccdUuid,
+        primaryServiceUuid: null,
+        instanceId: characteristic.instanceId,
+        value: cccdValueAfterSubscription(
+          enable: request.enable,
+          canNotify: characteristic.flags.contains(
+            BlueZGattCharacteristicFlag.notify,
+          ),
+        ),
+        success: true,
+        errorCode: 0,
+        errorString: "",
+      ),
+    );
 
     return true;
   }

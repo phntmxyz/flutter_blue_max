@@ -1,3 +1,6 @@
+## Unreleased
+* Fix `setNotifyValue` ending in a timeout after 15 seconds. BlueZ writes the Client Characteristic Configuration Descriptor itself and reports no write, so the plugin now reports it once BlueZ is done. This also made `discoverServices` fail for every device that has the Service Changed characteristic.
+
 ## 6.1.0
 * Fix `readDescriptor` reading the value of the characteristic instead of the descriptor.
 * Allow `bluez` 0.9.
