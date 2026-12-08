@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:bluez/bluez.dart";
 import "package:flutter/foundation.dart" show visibleForTesting;
+import "package:flutter_blue_max_linux/src/characteristic_instance_ids.dart";
 import "package:flutter_blue_max_platform_interface/flutter_blue_max_platform_interface.dart";
 import "package:rxdart/rxdart.dart";
 
@@ -30,6 +31,7 @@ List<int> cccdValueAfterSubscription({required bool enable, required bool canNot
 /// Linux implementation of [FlutterBlueMaxPlatform], built on BlueZ.
 final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
   final _client = BlueZClient();
+  final _instanceIds = CharacteristicInstanceIds();
 
   var _initialized = false;
   var _logLevel = LogLevel.none;
@@ -103,8 +105,8 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
           final streams = <Stream<BmCharacteristicData>>[];
 
           for (final device in devices) {
-            for (final service in device.gattServices) {
-              for (final characteristic in service.characteristics) {
+            for (final (serviceIndex, service) in device.gattServices.indexed) {
+              for (final (characteristicIndex, characteristic) in service.characteristics.indexed) {
                 streams.add(
                   characteristic.propertiesChanged.where(
                     (properties) {
@@ -121,6 +123,13 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
                           characteristic.uuid.value,
                         ),
                         primaryServiceUuid: null,
+                        // Looked up when the value arrives: the services are usually discovered after this
+                        // stream was built.
+                        instanceId: _instanceIds.idOf(
+                          device.remoteId.str,
+                          serviceIndex: serviceIndex,
+                          characteristicIndex: characteristicIndex,
+                        ),
                         value: characteristic.value,
                         success: true,
                         errorCode: 0,
@@ -372,22 +381,38 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         },
       );
 
-      resetInstanceIds(device.remoteId);
+      final services = device.gattServices;
+      _instanceIds.assign(
+        device.remoteId.str,
+        [
+          for (final service in services)
+            (
+              uuid: Guid.fromBytes(service.uuid.value).str128,
+              characteristicUuids: [
+                for (final characteristic in service.characteristics) Guid.fromBytes(characteristic.uuid.value).str128,
+              ],
+            ),
+        ],
+      );
       _onDiscoveredServicesController.add(
         BmDiscoverServicesResult(
           remoteId: device.remoteId,
-          services: device.gattServices.map(
-            (service) {
+          services: services.indexed.map(
+            (indexedService) {
+              final (serviceIndex, service) = indexedService;
               return BmBluetoothService(
                 serviceUuid: Guid.fromBytes(
                   service.uuid.value,
                 ),
                 remoteId: device.remoteId,
-                characteristics: service.characteristics.map(
-                  (characteristic) {
-                    final int instanceId = _UniqueCharacteristicInstanceId.next();
-                    instanceIdToCharMap[instanceId] = characteristic;
-                    charToInstanceIdMap[characteristic] = instanceId;
+                characteristics: service.characteristics.indexed.map(
+                  (indexedCharacteristic) {
+                    final (characteristicIndex, characteristic) = indexedCharacteristic;
+                    final instanceId = _instanceIds.idOf(
+                      device.remoteId.str,
+                      serviceIndex: serviceIndex,
+                      characteristicIndex: characteristicIndex,
+                    );
 
                     return BmBluetoothCharacteristic(
                       remoteId: device.remoteId,
@@ -398,7 +423,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
                         characteristic.uuid.value,
                       ),
                       primaryServiceUuid: null,
-                      instanceId: characteristic.instanceId,
+                      instanceId: instanceId,
                       descriptors: characteristic.descriptors.map(
                         (descriptor) {
                           return BmBluetoothDescriptor(
@@ -413,7 +438,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
                               descriptor.uuid.value,
                             ),
                             primaryServiceUuid: null,
-                            instanceId: characteristic.instanceId,
+                            instanceId: instanceId,
                           );
                         },
                       ).toList(),
@@ -586,26 +611,14 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         },
       );
 
-      final service = device.gattServices.singleWhere(
-        (service) {
-          final uuid = Guid.fromBytes(
-            service.uuid.value,
-          );
-
-          return uuid == request.serviceUuid;
-        },
+      final found = _characteristicOf(
+        device,
+        serviceUuid: request.serviceUuid,
+        characteristicUuid: request.characteristicUuid,
+        instanceId: request.instanceId,
       );
-
-      final characteristic = service.characteristics.singleWhere(
-        (characteristic) {
-          final uuid = Guid.fromBytes(
-            characteristic.uuid.value,
-          );
-
-          return uuid == request.characteristicUuid &&
-              (characteristic.instanceId == null || characteristic.instanceId == request.instanceId);
-        },
-      );
+      final service = found.service;
+      final characteristic = found.characteristic;
 
       final value = await characteristic.readValue();
 
@@ -619,7 +632,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
             characteristic.uuid.value,
           ),
           primaryServiceUuid: null,
-          instanceId: characteristic.instanceId,
+          instanceId: request.instanceId,
           value: value,
           success: true,
           errorCode: 0,
@@ -661,26 +674,14 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         },
       );
 
-      final service = device.gattServices.singleWhere(
-        (service) {
-          final uuid = Guid.fromBytes(
-            service.uuid.value,
-          );
-
-          return uuid == request.serviceUuid;
-        },
+      final found = _characteristicOf(
+        device,
+        serviceUuid: request.serviceUuid,
+        characteristicUuid: request.characteristicUuid,
+        instanceId: request.instanceId,
       );
-
-      final characteristic = service.characteristics.singleWhere(
-        (characteristic) {
-          final uuid = Guid.fromBytes(
-            characteristic.uuid.value,
-          );
-
-          return uuid == request.characteristicUuid &&
-              (characteristic.instanceId == null || characteristic.instanceId == request.instanceId);
-        },
-      );
+      final service = found.service;
+      final characteristic = found.characteristic;
 
       final descriptor = characteristic.descriptors.singleWhere(
         (descriptor) {
@@ -707,7 +708,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
             descriptor.uuid.value,
           ),
           primaryServiceUuid: null,
-          instanceId: characteristic.instanceId,
+          instanceId: request.instanceId,
           value: value,
           success: true,
           errorCode: 0,
@@ -788,6 +789,47 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
     return true;
   }
 
+  /// The characteristic of [device] that a request names, with its service.
+  ///
+  /// [instanceId] tells characteristics with the same UUID apart. A request without one, or a device whose services
+  /// were not discovered yet, is matched by the UUIDs alone. Throws a [StateError] when no characteristic matches or
+  /// when several do.
+  ///
+  /// What a request causes is reported with the instance id of the request, not with the one found here: a
+  /// characteristic that an app built by hand has none, and it only gets a result that has none either.
+  _FoundCharacteristic _characteristicOf(
+    BlueZDevice device, {
+    required Guid serviceUuid,
+    required Guid characteristicUuid,
+    required int? instanceId,
+  }) {
+    final matches = <_FoundCharacteristic>[];
+
+    for (final (serviceIndex, service) in device.gattServices.indexed) {
+      if (Guid.fromBytes(service.uuid.value) != serviceUuid) {
+        continue;
+      }
+
+      for (final (characteristicIndex, characteristic) in service.characteristics.indexed) {
+        if (Guid.fromBytes(characteristic.uuid.value) != characteristicUuid) {
+          continue;
+        }
+
+        final id = _instanceIds.idOf(
+          device.remoteId.str,
+          serviceIndex: serviceIndex,
+          characteristicIndex: characteristicIndex,
+        );
+
+        if (instanceId == null || id == null || id == instanceId) {
+          matches.add((service: service, characteristic: characteristic));
+        }
+      }
+    }
+
+    return matches.single;
+  }
+
   /// Enables or disables notifications of a characteristic.
   @override
   Future<bool> setNotifyValue(
@@ -801,26 +843,14 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
       },
     );
 
-    final service = device.gattServices.singleWhere(
-      (service) {
-        final uuid = Guid.fromBytes(
-          service.uuid.value,
-        );
-
-        return uuid == request.serviceUuid;
-      },
+    final found = _characteristicOf(
+      device,
+      serviceUuid: request.serviceUuid,
+      characteristicUuid: request.characteristicUuid,
+      instanceId: request.instanceId,
     );
-
-    final characteristic = service.characteristics.singleWhere(
-      (characteristic) {
-        final uuid = Guid.fromBytes(
-          characteristic.uuid.value,
-        );
-
-        return uuid == request.characteristicUuid &&
-            (characteristic.instanceId == null || characteristic.instanceId == request.instanceId);
-      },
-    );
+    final service = found.service;
+    final characteristic = found.characteristic;
 
     if (request.enable) {
       await characteristic.startNotify();
@@ -841,7 +871,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         ),
         descriptorUuid: _cccdUuid,
         primaryServiceUuid: null,
-        instanceId: characteristic.instanceId,
+        instanceId: request.instanceId,
         value: cccdValueAfterSubscription(
           enable: request.enable,
           canNotify: characteristic.flags.contains(
@@ -956,26 +986,14 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         },
       );
 
-      final service = device.gattServices.singleWhere(
-        (service) {
-          final uuid = Guid.fromBytes(
-            service.uuid.value,
-          );
-
-          return uuid == request.serviceUuid;
-        },
+      final found = _characteristicOf(
+        device,
+        serviceUuid: request.serviceUuid,
+        characteristicUuid: request.characteristicUuid,
+        instanceId: request.instanceId,
       );
-
-      final characteristic = service.characteristics.singleWhere(
-        (characteristic) {
-          final uuid = Guid.fromBytes(
-            characteristic.uuid.value,
-          );
-
-          return uuid == request.characteristicUuid &&
-              (characteristic.instanceId == null || characteristic.instanceId == request.instanceId);
-        },
-      );
+      final service = found.service;
+      final characteristic = found.characteristic;
 
       await characteristic.writeValue(
         request.value,
@@ -994,7 +1012,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
             characteristic.uuid.value,
           ),
           primaryServiceUuid: null,
-          instanceId: characteristic.instanceId,
+          instanceId: request.instanceId,
           value: request.value,
           success: true,
           errorCode: 0,
@@ -1036,26 +1054,14 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
         },
       );
 
-      final service = device.gattServices.singleWhere(
-        (service) {
-          final uuid = Guid.fromBytes(
-            service.uuid.value,
-          );
-
-          return uuid == request.serviceUuid;
-        },
+      final found = _characteristicOf(
+        device,
+        serviceUuid: request.serviceUuid,
+        characteristicUuid: request.characteristicUuid,
+        instanceId: request.instanceId,
       );
-
-      final characteristic = service.characteristics.singleWhere(
-        (characteristic) {
-          final uuid = Guid.fromBytes(
-            characteristic.uuid.value,
-          );
-
-          return uuid == request.characteristicUuid &&
-              (characteristic.instanceId == null || characteristic.instanceId == request.instanceId);
-        },
-      );
+      final service = found.service;
+      final characteristic = found.characteristic;
 
       final descriptor = characteristic.descriptors.singleWhere(
         (descriptor) {
@@ -1082,7 +1088,7 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
             descriptor.uuid.value,
           ),
           primaryServiceUuid: null,
-          instanceId: characteristic.instanceId,
+          instanceId: request.instanceId,
           value: request.value,
           success: true,
           errorCode: 0,
@@ -1203,37 +1209,21 @@ extension on BlueZDevice {
   }
 }
 
-extension on BlueZGattCharacteristic {
-  /// gets the instance id of the characteristic, unique
-  /// for one discovery session.
-  int? get instanceId => charToInstanceIdMap[this];
-}
+/// A characteristic a request names, see [FlutterBlueMaxLinux._characteristicOf].
+typedef _FoundCharacteristic = ({BlueZGattService service, BlueZGattCharacteristic characteristic});
 
-class _UniqueCharacteristicInstanceId {
-  static int _counter = 0;
+/// Does nothing. The plugin keeps the instance ids of a device itself and replaces them in every service discovery.
+@Deprecated("The plugin no longer uses it. It will be removed in the next major version.")
+void resetInstanceIds(DeviceIdentifier discoveredDevice) {}
 
-  static int next() => ++_counter;
-}
-
-/// Resets the instance IDs for all characteristics for a specific device,
-/// so we do not keep incrementing the map for multiple
-/// calls to discoverServices.
-void resetInstanceIds(DeviceIdentifier discoveredDevice) {
-  final List<int> instanceIdsToRemove = [];
-
-  for (final entry in instanceIdToDeviceMap.entries) {
-    if (entry.value == discoveredDevice.str) {
-      instanceIdsToRemove.add(entry.key);
-    }
-  }
-
-  for (final instanceId in instanceIdsToRemove) {
-    instanceIdToCharMap.remove(instanceId);
-    charToInstanceIdMap.removeWhere((key, value) => value == instanceId);
-    instanceIdToDeviceMap.remove(instanceId);
-  }
-}
-
+/// Always empty. The plugin no longer keeps characteristics by their instance id.
+@Deprecated("The plugin no longer uses it. It will be removed in the next major version.")
 Map<int, BlueZGattCharacteristic> instanceIdToCharMap = {};
+
+/// Always empty. The plugin no longer looks instance ids up by the characteristic object.
+@Deprecated("The plugin no longer uses it. It will be removed in the next major version.")
 Map<BlueZGattCharacteristic, int> charToInstanceIdMap = {};
+
+/// Always empty. It never held an entry.
+@Deprecated("The plugin no longer uses it. It will be removed in the next major version.")
 Map<int, String> instanceIdToDeviceMap = {};
