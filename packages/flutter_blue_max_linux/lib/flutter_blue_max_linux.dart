@@ -792,8 +792,9 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
   /// The characteristic of [device] that a request names, with its service.
   ///
   /// [instanceId] tells characteristics with the same UUID apart. A request without one, or a device whose services
-  /// were not discovered yet, is matched by the UUIDs alone. Throws a [StateError] when no characteristic matches or
-  /// when several do.
+  /// were not discovered yet, is matched by the UUIDs alone. Throws a [StateError] that says what to do when no
+  /// characteristic matches, for example for an instance id of an earlier discovery that no longer fits, or when
+  /// several do.
   ///
   /// What a request causes is reported with the instance id of the request, not with the one found here: a
   /// characteristic that an app built by hand has none, and it only gets a result that has none either.
@@ -827,7 +828,22 @@ final class FlutterBlueMaxLinux extends FlutterBlueMaxPlatform {
       }
     }
 
-    return matches.single;
+    if (matches.isEmpty) {
+      throw StateError(
+        "Characteristic $characteristicUuid of service $serviceUuid with instance id $instanceId was not found on "
+        "${device.remoteId}. Discover the services again and use a characteristic of that discovery.",
+      );
+    }
+
+    if (matches.length > 1) {
+      throw StateError(
+        "Characteristic $characteristicUuid of service $serviceUuid occurs ${matches.length} times on "
+        "${device.remoteId}, and the request has no instance id that says which one is meant. Use a characteristic "
+        "of the discovered services.",
+      );
+    }
+
+    return matches.first;
   }
 
   /// Enables or disables notifications of a characteristic.
