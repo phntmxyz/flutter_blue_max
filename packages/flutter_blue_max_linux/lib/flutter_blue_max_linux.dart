@@ -1,16 +1,20 @@
 import "dart:async";
 
 import "package:bluez/bluez.dart";
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter_blue_max_platform_interface/flutter_blue_max_platform_interface.dart";
 import "package:rxdart/rxdart.dart";
 
 /// The Client Characteristic Configuration Descriptor, which switches the notifications of a characteristic on and off.
 final Guid _cccdUuid = Guid("00002902-0000-1000-8000-00805f9b34fb");
 
-/// The value the Client Characteristic Configuration Descriptor has after BlueZ started or stopped a subscription.
+/// The value of the Client Characteristic Configuration Descriptor for the subscription of this client, after BlueZ
+/// started or stopped it.
 ///
 /// BlueZ writes the descriptor itself: it subscribes to notifications when the characteristic has them ([canNotify])
-/// and to indications otherwise.
+/// and to indications otherwise. It keeps the descriptor set while another client of BlueZ is still subscribed, so
+/// after a stop this is what holds for this client, not necessarily what the device has stored.
+@visibleForTesting
 List<int> cccdValueAfterSubscription({required bool enable, required bool canNotify}) {
   if (!enable) {
     return [0x00, 0x00];
