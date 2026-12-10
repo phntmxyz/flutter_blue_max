@@ -1,3 +1,6 @@
+## Unreleased
+* **[Fix]** The characteristic and the descriptor of an event of `FlutterBlueMax.events` carry the instance id, and the descriptor its primary service. Without them `lastValue` and `isNotifying` of such an object stayed empty, and two characteristics with the same UUID could not be told apart.
+
 ## 2.1.0
 * **[Feature]** Add `PLATFORM_SUPPORT.md`, which lists every feature per platform as supported, limited, impossible or not implemented.
 * **[Deprecated]** `FbpErrorCode`, `FbpError`, `ErrorPlatform.fbp` and the `fbp*` future extensions. Use `FbmErrorCode`, `FbmError`, `ErrorPlatform.fbm` and the `fbm*` extensions. The old names stay as deprecated aliases.
