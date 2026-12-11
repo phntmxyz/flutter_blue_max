@@ -144,7 +144,8 @@ class OnCharacteristicReceivedEvent {
       remoteId: _response.remoteId,
       characteristicUuid: _response.characteristicUuid,
       serviceUuid: _response.serviceUuid,
-      primaryServiceUuid: _response.primaryServiceUuid);
+      primaryServiceUuid: _response.primaryServiceUuid,
+      instanceId: _response.instanceId);
 
   /// the new data
   List<int> get value => _response.value!;
@@ -166,7 +167,8 @@ class OnCharacteristicWrittenEvent {
       remoteId: _response.remoteId,
       characteristicUuid: _response.characteristicUuid,
       serviceUuid: _response.serviceUuid,
-      primaryServiceUuid: _response.primaryServiceUuid);
+      primaryServiceUuid: _response.primaryServiceUuid,
+      instanceId: _response.instanceId);
 
   /// the new data
   List<int> get value => _response.value!;
@@ -188,7 +190,9 @@ class OnDescriptorReadEvent {
       remoteId: _response.remoteId,
       serviceUuid: _response.serviceUuid,
       characteristicUuid: _response.characteristicUuid,
-      descriptorUuid: _response.descriptorUuid);
+      descriptorUuid: _response.descriptorUuid,
+      primaryServiceUuid: _response.primaryServiceUuid,
+      instanceId: _response.instanceId);
 
   /// the new data
   List<int> get value => _response.value;
@@ -210,7 +214,9 @@ class OnDescriptorWrittenEvent {
       remoteId: _response.remoteId,
       serviceUuid: _response.serviceUuid,
       characteristicUuid: _response.characteristicUuid,
-      descriptorUuid: _response.descriptorUuid);
+      descriptorUuid: _response.descriptorUuid,
+      primaryServiceUuid: _response.primaryServiceUuid,
+      instanceId: _response.instanceId);
 
   /// the new data
   List<int> get value => _response.value;

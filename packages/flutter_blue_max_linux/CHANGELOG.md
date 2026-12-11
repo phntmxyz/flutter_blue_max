@@ -1,5 +1,10 @@
 ## Unreleased
 * Fix `setNotifyValue` ending in a timeout after 15 seconds. BlueZ writes the Client Characteristic Configuration Descriptor itself and reports no write, so the plugin now reports it once BlueZ is done. This also made `discoverServices` fail for every device that has the Service Changed characteristic.
+* Fix `lastValue`, `lastValueStream` and `isNotifying` staying empty. Reads, writes, notifications and descriptor operations reported no instance id, because the id of a characteristic was looked up by an object that `bluez` creates anew on every call. The plugin now knows a characteristic by its place among the services of the device.
+* Fix operations on a characteristic whose UUID occurs more than once in a service failing with a `StateError`.
+* A characteristic that an app builds by hand, without an instance id, no longer receives notifications, as on Android. Its reads and writes still work. Take the characteristic from the discovered services to get notifications.
+* An operation on a characteristic that is not found, or that the request does not tell apart, now fails with a message that says to discover the services again.
+* Deprecate `resetInstanceIds`, `instanceIdToCharMap`, `charToInstanceIdMap` and `instanceIdToDeviceMap`, which the plugin no longer uses.
 
 ## 6.1.0
 * Fix `readDescriptor` reading the value of the characteristic instead of the descriptor.
